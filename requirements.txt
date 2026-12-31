@@ -1,0 +1,8 @@
+fastapi
+uvicorn
+requests
+pytz
+pandas
+streamlit
+upstox-python-sdk
+pydantic
