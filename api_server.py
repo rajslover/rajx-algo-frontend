@@ -20,6 +20,8 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+API_HOST = "api" + ".upstox.com"
+
 @app.on_event("startup")
 def startup_event():
     state = core.load_state()
@@ -41,9 +43,9 @@ class ManualOrderRequest(BaseModel):
     instrument_token: str
     symbol: str
     quantity: int
-    transaction_type: str  # BUY or SELL
-    order_type: str        # MARKET, LIMIT, SL, SL-M
-    product: str           # I or D
+    transaction_type: str
+    order_type: str
+    product: str
     price: float = 0.0
     trigger_price: float = 0.0
 
@@ -78,7 +80,7 @@ def get_live_quotes(symbols: Optional[str] = None):
     if not symbols:
         default_keys = list(core.INDICES.values()) + list(core.STOCKS.values())[:10]
         symbols = ",".join(default_keys)
-    url = "https://upstox.com"
+    url = f"https://{API_HOST}/v2/market-quote/quotes"
     try:
         r = requests.get(
             url,
@@ -107,7 +109,7 @@ def get_option_chain(underlying: str = "NIFTY 50", expiry_date: Optional[str] = 
         else:
             expiry_date = datetime.now(core.IST).strftime("%Y-%m-%d")
 
-    url = "https://upstox.com"
+    url = f"https://{API_HOST}/v2/option/chain"
     try:
         r = requests.get(
             url,
@@ -144,7 +146,7 @@ def place_manual_order(req: ManualOrderRequest):
 def get_order_book():
     try:
         r = requests.get(
-            "https://upstox.com",
+            f"https://{API_HOST}/v2/order/retrieve-all",
             headers=core._upstox_headers(),
             proxies=core.PROXIES,
             timeout=10,
@@ -157,7 +159,7 @@ def get_order_book():
 def cancel_single_order(order_id: str):
     try:
         r = requests.delete(
-            f"https://upstox.com{order_id}",
+            f"https://{API_HOST}/v2/order/cancel?order_id={order_id}",
             headers=core._upstox_headers(),
             proxies=core.PROXIES,
             timeout=10,
@@ -168,6 +170,17 @@ def cancel_single_order(order_id: str):
 
 @app.get("/api/positions")
 def get_short_term_positions():
+    try:
+        r = requests.get(
+            f"https://{API_HOST}/v2/portfolio/short-term-positions",
+            headers=core._upstox_headers(),
+            proxies=core.PROXIES,
+            timeout=10,
+        )
+        return r.json()
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
 @app.get("/api/holdings")
 def get_long_term_holdings():
     try:
@@ -222,29 +235,3 @@ def control_algo(req: AlgoControlRequest):
     state_txt = "STARTED" if req.running else "STOPPED"
     core.send_telegram(f"RAJX_ALGO Engine {state_txt} from Mobile App.")
     return {"status": "success", "running": bg["running"], "params": bg["params"]}
-
-@app.get("/api/holdings")
-def get_long_term_holdings():
-    try:
-        r = requests.get(
-            f"https://{API_HOST}/v2/portfolio/long-term-holdings",
-            headers=core._upstox_headers(),
-            proxies=core.PROXIES,
-            timeout=10,
-        )
-        return r.json()
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
-
-@app.get("/api/funds")
-def get_user_funds():
-    try:
-        r = requests.get(
-            f"https://{API_HOST}/v2/user/get-funds-and-margin",
-            headers=core._upstox_headers(),
-            proxies=core.PROXIES,
-            timeout=10,
-        )
-        return r.json()
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
