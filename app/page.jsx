@@ -1,7 +1,9 @@
 "use client";
 import React, { useState, useEffect } from "react";
 import { APP_CONFIG } from "../theme.config";
-import { OptionsView, BookAndAlgoView } from "../components/Tabs";
+import { OptionsView, BookAndAlgoView, OrderPadModal } from "../components/Tabs";
+
+const h = React.createElement;
 
 const WATCHLIST = {
     Indices: [
@@ -48,8 +50,8 @@ export default function RajxAlgoApp() {
 
     const syncLive = async () => {
         try {
-            const h = await fetch(`${apiBaseUrl}/api/health`);
-            setOnline(h.ok);
+            const hRes = await fetch(`${apiBaseUrl}/api/health`);
+            setOnline(hRes.ok);
             const syms = [...WATCHLIST.Indices, ...WATCHLIST.Stocks].map((x) => x.symbol).join(",");
             const q = await (await fetch(`${apiBaseUrl}/api/quotes?symbols=${encodeURIComponent(syms)}`)).json();
             if (q.data) setQuotes(q.data);
@@ -123,59 +125,80 @@ export default function RajxAlgoApp() {
     };
 
     const mtm = positions.reduce((s, p) => s + Number(p.pnl || 0), 0);
+    const navTabs = [
+        { id: "watchlist", l: "Watchlist" },
+        { id: "options", l: "Options" },
+        { id: "orders", l: "Orders" },
+        { id: "portfolio", l: "Portfolio" },
+        { id: "algo", l: "RAJX Algo" },
+    ];
 
-    return (
-        <div style={{ backgroundColor: theme.bgPrimary, color: theme.textPrimary }} className="min-h-screen max-w-md mx-auto flex flex-col justify-between select-none">
-            <header style={{ backgroundColor: theme.bgCard, borderColor: theme.border }} className="p-3 border-b sticky top-0 z-20">
-                <div className="flex justify-between items-center mb-2">
-                    <div className="flex items-center gap-2">
-                        <div style={{ backgroundColor: theme.accent }} className="w-7 h-7 rounded-lg flex items-center justify-center font-bold text-white text-sm">R</div>
-                        <span className="font-extrabold text-base">{appName}</span>
-                    </div>
-                    <span className={`text-[10px] px-2 py-0.5 rounded-full font-semibold border ${online ? "bg-emerald-500/10 text-emerald-400 border-emerald-500/30" : "bg-rose-500/10 text-rose-400 border-rose-500/30"}`}>
-                        {online ? "● PROXY LIVE" : "● OFFLINE"}
-                    </span>
-                </div>
-                <div className="grid grid-cols-2 gap-2 text-xs">
-                    {WATCHLIST.Indices.slice(0, 2).map((i) => {
-                        const q = quotes[i.symbol] || {};
-                        return (
-                            <div key={i.symbol} style={{ backgroundColor: theme.bgPrimary }} className="p-2 rounded-lg flex justify-between">
-                                <span className="font-semibold text-[11px]">{i.name}</span>
-                                <span style={{ color: (q.net_change || 0) >= 0 ? theme.profit : theme.loss }} className="font-mono font-bold">{q.last_price ? q.last_price.toFixed(1) : "--"}</span>
-                            </div>
+    return h("div", {
+        style: { backgroundColor: theme.bgPrimary, color: theme.textPrimary },
+        className: "min-h-screen max-w-md mx-auto flex flex-col justify-between select-none"
+    },
+        h("header", {
+            style: { backgroundColor: theme.bgCard, borderColor: theme.border },
+            className: "p-3 border-b sticky top-0 z-20"
+        },
+            h("div", { className: "flex justify-between items-center mb-2" },
+                h("div", { className: "flex items-center gap-2" },
+                    h("div", { style: { backgroundColor: theme.accent }, className: "w-7 h-7 rounded-lg flex items-center justify-center font-bold text-white text-sm" }, "R"),
+                    h("span", { className: "font-extrabold text-base" }, appName)
+                ),
+                h("span", {
+                    className: `text-[10px] px-2 py-0.5 rounded-full font-semibold border ${online ? "bg-emerald-500/10 text-emerald-400 border-emerald-500/30" : "bg-rose-500/10 text-rose-400 border-rose-500/30"}`
+                }, online ? "● PROXY LIVE" : "● OFFLINE")
+            ),
+            h("div", { className: "grid grid-cols-2 gap-2 text-xs" },
+                WATCHLIST.Indices.slice(0, 2).map((i) => {
+                    const q = quotes[i.symbol] || {};
+                    return h("div", {
+                        key: i.symbol,
+                        style: { backgroundColor: theme.bgPrimary },
+                        className: "p-2 rounded-lg flex justify-between"
+                    },
+                        h("span", { className: "font-semibold text-[11px]" }, i.name),
+                        h("span", {
+                            style: { color: (q.net_change || 0) >= 0 ? theme.profit : theme.loss },
+                            className: "font-mono font-bold"
+                        }, q.last_price ? q.last_price.toFixed(1) : "--")
+                    );
+                })
+            )
+        ),
+        h("main", { className: "flex-1 overflow-y-auto p-3 pb-24" },
+            tab === "watchlist" && h("div", { className: "space-y-3" },
+                h("div", { className: "flex gap-2" },
+                    Object.keys(WATCHLIST).map((s) => h("button", {
+                        key: s,
+                        onClick: () => setSeg(s),
+                        style: { backgroundColor: seg === s ? theme.accent : theme.bgCard, borderColor: theme.border },
+                        className: "px-3 py-1.5 rounded-lg text-xs font-semibold border"
+                    }, s))
+                ),
+                h("div", { className: "space-y-2" },
+                    WATCHLIST[seg].map((item) => {
+                        const q = quotes[item.symbol] || {};
+                        const chg = q.net_change || 0;
+                        return h("div", {
+                            key: item.symbol,
+                            onClick: () => openPad(item, "BUY", item.lot),
+                            style: { backgroundColor: theme.bgCard, borderColor: theme.border },
+                            className: "p-3.5 rounded-xl border flex justify-between items-center cursor-pointer"
+                        },
+                            h("div", null,
+                                h("div", { className: "font-bold text-sm" }, item.name),
+                                h("div", { className: "text-[10px] text-slate-400" }, item.symbol)
+                            ),
+                            h("div", { className: "text-right" },
+                                h("div", {
+                                    style: { color: chg >= 0 ? theme.profit : theme.loss },
+                                    className: "font-bold font-mono text-sm"
+                                }, q.last_price ? `₹${q.last_price.toFixed(2)}` : "Loading..."),
+                                h("div", { className: "text-[10px] text-slate-400" }, chg >= 0 ? `+${chg.toFixed(2)}` : chg.toFixed(2))
+                            )
                         );
-                    })}
-                </div>
-            </header>
-
-            <main className="flex-1 overflow-y-auto p-3 pb-24">
-                {tab === "watchlist" && (
-                    <div className="space-y-3">
-                        <div className="flex gap-2">
-                            {Object.keys(WATCHLIST).map((s) => (
-                                <button key={s} onClick={() => setSeg(s)} style={{ backgroundColor: seg === s ? theme.accent : theme.bgCard, borderColor: theme.border }} className="px-3 py-1.5 rounded-lg text-xs font-semibold border">{s}</button>
-                            ))}
-                        </div>
-                        <div className="space-y-2">
-                            {WATCHLIST[seg].map((item) => {
-                                const q = quotes[item.symbol] || {};
-                                const chg = q.net_change || 0;
-                                return (
-                                    <div key={item.symbol} onClick={() => openPad(item, "BUY", item.lot)} style={{ backgroundColor: theme.bgCard, borderColor: theme.border }} className="p-3.5 rounded-xl border flex justify-between items-center cursor-pointer">
-                                        <div>
-                                            <div className="font-bold text-sm">{item.name}</div>
-                                            <div className="text-[10px] text-slate-400">{item.symbol}</div>
-                                        </div>
-                                        <div className="text-right">
-                                            <div style={{ color: chg >= 0 ? theme.profit : theme.loss }} className="font-bold font-mono text-sm">{q.last_price ? `₹${q.last_price.toFixed(2)}` : "Loading..."}</div>
-                                            <div className="text-[10px] text-slate-400">{chg >= 0 ? `+${chg.toFixed(2)}` : chg.toFixed(2)}</div>
-                                        </div>
-                                    </div>
-                                );
-                            })}
-                        </div>
-                    </div>
-                )}
-                {tab === "options" && <OptionsView theme={theme} ocUnd={ocUnd} setOcUnd={setOcUnd} loadOC={loadOC} oc={oc} openPad={openPad} />}
-                {(tab === "orders" || tab === "portfolio" || tab === "algo") && (
+                    })
+                )
+            ),
