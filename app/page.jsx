@@ -4,8 +4,7 @@ import { APP_CONFIG } from "../theme.config";
 import { OptionsView, BookAndAlgoView, OrderPadModal } from "../components/Tabs";
 
 const h = React.createElement;
-
-const WATCHLIST = {
+const WL = {
     Indices: [
         { name: "NIFTY 50", symbol: "NSE_INDEX|Nifty 50", lot: 75 },
         { name: "BANKNIFTY", symbol: "NSE_INDEX|Nifty Bank", lot: 30 },
@@ -52,11 +51,10 @@ export default function RajxAlgoApp() {
         try {
             const hRes = await fetch(`${apiBaseUrl}/api/health`);
             setOnline(hRes.ok);
-            const syms = [...WATCHLIST.Indices, ...WATCHLIST.Stocks].map((x) => x.symbol).join(",");
+            const syms = [...WL.Indices, ...WL.Stocks].map((x) => x.symbol).join(",");
             const q = await (await fetch(`${apiBaseUrl}/api/quotes?symbols=${encodeURIComponent(syms)}`)).json();
             if (q.data) setQuotes(q.data);
-            const a = await (await fetch(`${apiBaseUrl}/api/algo/status`)).json();
-            setAlgo(a);
+            setAlgo(await (await fetch(`${apiBaseUrl}/api/algo/status`)).json());
         } catch { setOnline(false); }
     };
 
@@ -66,8 +64,7 @@ export default function RajxAlgoApp() {
                 fetch(`${apiBaseUrl}/api/orders`).then((r) => r.json()),
                 fetch(`${apiBaseUrl}/api/positions`).then((r) => r.json()),
             ]);
-            setOrders(o.data || []);
-            setPositions(p.data || []);
+            setOrders(o.data || []); setPositions(p.data || []);
         } catch { notify("Sync error"); }
     };
 
@@ -75,7 +72,7 @@ export default function RajxAlgoApp() {
         try {
             const r = await (await fetch(`${apiBaseUrl}/api/option-chain?underlying=${encodeURIComponent(u)}`)).json();
             if (r.data) setOc(r.data);
-        } catch { notify("OC load error"); }
+        } catch { notify("OC error"); }
     };
 
     useEffect(() => { syncLive(); const id = setInterval(syncLive, 5000); return () => clearInterval(id); }, []);
@@ -93,12 +90,11 @@ export default function RajxAlgoApp() {
         if (!pad) return;
         try {
             const res = await fetch(`${apiBaseUrl}/api/order/place`, {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
+                method: "POST", headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ instrument_token: pad.symbol, symbol: pad.name, quantity: Number(qty), transaction_type: side, order_type: otype, product: prod, price: otype === "LIMIT" ? Number(price) : 0 }),
             });
             const d = await res.json();
-            if (!res.ok) throw new Error(d.detail || "Order failed");
+            if (!res.ok) throw new Error(d.detail || "Failed");
             notify(`Placed: ${side} ${pad.name}`); setPad(null); syncBook();
         } catch (e) { notify(`Error: ${e.message}`); }
     };
@@ -106,14 +102,13 @@ export default function RajxAlgoApp() {
     const toggleAlgo = async () => {
         try {
             const d = await (await fetch(`${apiBaseUrl}/api/algo/control`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ running: !algo.running }) })).json();
-            setAlgo((p) => ({ ...p, running: d.running }));
-            notify(d.running ? "RAJX_ALGO STARTED" : "RAJX_ALGO STOPPED");
-        } catch { notify("Algo toggle failed"); }
+            setAlgo((p) => ({ ...p, running: d.running })); notify(d.running ? "ALGO STARTED" : "ALGO STOPPED");
+        } catch { notify("Toggle failed"); }
     };
 
     const killAll = async () => {
         try { await fetch(`${apiBaseUrl}/api/kill-switch`, { method: "POST" }); notify("KILL-SWITCH EXECUTED!"); syncBook(); }
-        catch { notify("Kill-Switch error"); }
+        catch { notify("Kill error"); }
     };
 
     const saveToken = async () => {
@@ -121,84 +116,53 @@ export default function RajxAlgoApp() {
         try {
             await fetch(`${apiBaseUrl}/api/auth`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token: tok.trim() }) });
             setTok(""); notify("Token Saved!"); syncLive();
-        } catch { notify("Token save failed"); }
+        } catch { notify("Save failed"); }
     };
 
     const mtm = positions.reduce((s, p) => s + Number(p.pnl || 0), 0);
-    const navTabs = [
-        { id: "watchlist", l: "Watchlist" },
-        { id: "options", l: "Options" },
-        { id: "orders", l: "Orders" },
-        { id: "portfolio", l: "Portfolio" },
-        { id: "algo", l: "RAJX Algo" },
-    ];
+    const tabs = [["watchlist", "Watchlist"], ["options", "Options"], ["orders", "Orders"], ["portfolio", "Portfolio"], ["algo", "RAJX Algo"]];
 
-    return h("div", {
-        style: { backgroundColor: theme.bgPrimary, color: theme.textPrimary },
-        className: "min-h-screen max-w-md mx-auto flex flex-col justify-between select-none"
-    },
-        h("header", {
-            style: { backgroundColor: theme.bgCard, borderColor: theme.border },
-            className: "p-3 border-b sticky top-0 z-20"
-        },
+    return h("div", { style: { backgroundColor: theme.bgPrimary, color: theme.textPrimary }, className: "min-h-screen max-w-md mx-auto flex flex-col justify-between select-none" },
+        h("header", { style: { backgroundColor: theme.bgCard, borderColor: theme.border }, className: "p-3 border-b sticky top-0 z-20" },
             h("div", { className: "flex justify-between items-center mb-2" },
                 h("div", { className: "flex items-center gap-2" },
                     h("div", { style: { backgroundColor: theme.accent }, className: "w-7 h-7 rounded-lg flex items-center justify-center font-bold text-white text-sm" }, "R"),
                     h("span", { className: "font-extrabold text-base" }, appName)
                 ),
-                h("span", {
-                    className: `text-[10px] px-2 py-0.5 rounded-full font-semibold border ${online ? "bg-emerald-500/10 text-emerald-400 border-emerald-500/30" : "bg-rose-500/10 text-rose-400 border-rose-500/30"}`
-                }, online ? "● PROXY LIVE" : "● OFFLINE")
+                h("span", { className: `text-[10px] px-2 py-0.5 rounded-full font-semibold border ${online ? "bg-emerald-500/10 text-emerald-400 border-emerald-500/30" : "bg-rose-500/10 text-rose-400 border-rose-500/30"}` }, online ? "● PROXY LIVE" : "● OFFLINE")
             ),
             h("div", { className: "grid grid-cols-2 gap-2 text-xs" },
-                WATCHLIST.Indices.slice(0, 2).map((i) => {
+                WL.Indices.slice(0, 2).map((i) => {
                     const q = quotes[i.symbol] || {};
-                    return h("div", {
-                        key: i.symbol,
-                        style: { backgroundColor: theme.bgPrimary },
-                        className: "p-2 rounded-lg flex justify-between"
-                    },
+                    return h("div", { key: i.symbol, style: { backgroundColor: theme.bgPrimary }, className: "p-2 rounded-lg flex justify-between" },
                         h("span", { className: "font-semibold text-[11px]" }, i.name),
-                        h("span", {
-                            style: { color: (q.net_change || 0) >= 0 ? theme.profit : theme.loss },
-                            className: "font-mono font-bold"
-                        }, q.last_price ? q.last_price.toFixed(1) : "--")
+                        h("span", { style: { color: (q.net_change || 0) >= 0 ? theme.profit : theme.loss }, className: "font-mono font-bold" }, q.last_price ? q.last_price.toFixed(1) : "--")
                     );
                 })
             )
         ),
         h("main", { className: "flex-1 overflow-y-auto p-3 pb-24" },
             tab === "watchlist" && h("div", { className: "space-y-3" },
-                h("div", { className: "flex gap-2" },
-                    Object.keys(WATCHLIST).map((s) => h("button", {
-                        key: s,
-                        onClick: () => setSeg(s),
-                        style: { backgroundColor: seg === s ? theme.accent : theme.bgCard, borderColor: theme.border },
-                        className: "px-3 py-1.5 rounded-lg text-xs font-semibold border"
-                    }, s))
-                ),
-                h("div", { className: "space-y-2" },
-                    WATCHLIST[seg].map((item) => {
-                        const q = quotes[item.symbol] || {};
-                        const chg = q.net_change || 0;
-                        return h("div", {
-                            key: item.symbol,
-                            onClick: () => openPad(item, "BUY", item.lot),
-                            style: { backgroundColor: theme.bgCard, borderColor: theme.border },
-                            className: "p-3.5 rounded-xl border flex justify-between items-center cursor-pointer"
-                        },
-                            h("div", null,
-                                h("div", { className: "font-bold text-sm" }, item.name),
-                                h("div", { className: "text-[10px] text-slate-400" }, item.symbol)
-                            ),
-                            h("div", { className: "text-right" },
-                                h("div", {
-                                    style: { color: chg >= 0 ? theme.profit : theme.loss },
-                                    className: "font-bold font-mono text-sm"
-                                }, q.last_price ? `₹${q.last_price.toFixed(2)}` : "Loading..."),
-                                h("div", { className: "text-[10px] text-slate-400" }, chg >= 0 ? `+${chg.toFixed(2)}` : chg.toFixed(2))
-                            )
-                        );
-                    })
-                )
+                h("div", { className: "flex gap-2" }, Object.keys(WL).map((s) => h("button", { key: s, onClick: () => setSeg(s), style: { backgroundColor: seg === s ? theme.accent : theme.bgCard, borderColor: theme.border }, className: "px-3 py-1.5 rounded-lg text-xs font-semibold border" }, s))),
+                h("div", { className: "space-y-2" }, WL[seg].map((item) => {
+                    const q = quotes[item.symbol] || {};
+                    const chg = q.net_change || 0;
+                    return h("div", { key: item.symbol, onClick: () => openPad(item, "BUY", item.lot), style: { backgroundColor: theme.bgCard, borderColor: theme.border }, className: "p-3.5 rounded-xl border flex justify-between items-center cursor-pointer" },
+                        h("div", null, h("div", { className: "font-bold text-sm" }, item.name), h("div", { className: "text-[10px] text-slate-400" }, item.symbol)),
+                        h("div", { className: "text-right" },
+                            h("div", { style: { color: chg >= 0 ? theme.profit : theme.loss }, className: "font-bold font-mono text-sm" }, q.last_price ? `₹${q.last_price.toFixed(2)}` : "Loading..."),
+                            h("div", { className: "text-[10px] text-slate-400" }, chg >= 0 ? `+${chg.toFixed(2)}` : chg.toFixed(2))
+                        )
+                    );
+                }))
             ),
+            tab === "options" && h(OptionsView, { theme, ocUnd, setOcUnd, loadOC, oc, openPad }),
+            (tab === "orders" || tab === "portfolio" || tab === "algo") && h(BookAndAlgoView, { tab, theme, orders, positions, mtm, killAll, syncBook, algo, toggleAlgo, tok, setTok, saveToken })
+        ),
+        h(OrderPadModal, { theme, pad, setPad, side, setSide, prod, setProd, otype, setOtype, qty, setQty, price, setPrice, sendOrder }),
+        toast && h("div", { className: "fixed top-20 left-1/2 -translate-x-1/2 bg-slate-800 text-white text-xs px-4 py-2 rounded-full shadow-lg z-50 border border-slate-700" }, toast),
+        h("nav", { style: { backgroundColor: theme.bgCard, borderColor: theme.border }, className: "fixed bottom-0 w-full max-w-md border-t grid grid-cols-5 py-2.5 text-[10px] z-30" },
+            tabs.map(([id, label]) => h("button", { key: id, onClick: () => setTab(id), style: { color: tab === id ? theme.accent : theme.textMuted }, className: "flex flex-col items-center font-bold" }, label))
+        )
+    );
+}
