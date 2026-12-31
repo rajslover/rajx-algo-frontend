@@ -1,22 +1,16 @@
-{
-    "name": "rajx-algo-frontend",
-    "version": "1.0.0",
-    "private": true,
-    "scripts": {
-        "dev": "next dev",
-        "build": "next build",
-        "start": "next start"
+export const APP_CONFIG = {
+    appName: "RAJX_ALGO",
+    tagline: "Pro Algo Terminal",
+    apiBaseUrl: process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000",
+    theme: {
+        bgPrimary: "#090B10",
+        bgCard: "#131722",
+        accent: "#7C3AED",
+        accentHover: "#6D28D9",
+        profit: "#10B981",
+        loss: "#EF4444",
+        textPrimary: "#F8FAFC",
+        textMuted: "#94A3B8",
+        border: "#1E293B",
     },
-    "dependencies": {
-        "next": "14.2.5",
-        "react": "18.3.1",
-        "react-dom": "18.3.1",
-        "lightweight-charts": "4.2.0",
-        "lucide-react": "0.400.0"
-    },
-    "devDependencies": {
-        "autoprefixer": "10.4.19",
-        "postcss": "8.4.38",
-        "tailwindcss": "3.4.4"
-    }
-}
+};
