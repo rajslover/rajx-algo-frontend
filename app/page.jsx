@@ -1,9 +1,8 @@
-
 "use client";
 import React, { useState, useEffect } from "react";
 import { APP_CONFIG } from "../theme.config";
 
-const WATCHLIST_TABS = {
+const WATCHLIST = {
     Indices: [
         { name: "NIFTY 50", symbol: "NSE_INDEX|Nifty 50", lot: 75 },
         { name: "BANKNIFTY", symbol: "NSE_INDEX|Nifty Bank", lot: 30 },
@@ -29,203 +28,175 @@ const WATCHLIST_TABS = {
 
 export default function RajxAlgoApp() {
     const { theme, appName, apiBaseUrl } = APP_CONFIG;
-    const [activeTab, setActiveTab] = useState("watchlist");
-    const [wlSegment, setWlSegment] = useState("Indices");
+    const [tab, setTab] = useState("watchlist");
+    const [seg, setSeg] = useState("Indices");
     const [quotes, setQuotes] = useState({});
-    const [optionChain, setOptionChain] = useState([]);
-    const [ocUnderlying, setOcUnderlying] = useState("NIFTY 50");
+    const [oc, setOc] = useState([]);
+    const [ocUnd, setOcUnd] = useState("NIFTY 50");
     const [orders, setOrders] = useState([]);
     const [positions, setPositions] = useState([]);
-    const [algoStatus, setAlgoStatus] = useState({ running: false, logs: [], exec_syms: [] });
-    const [tokenInput, setTokenInput] = useState("");
-    const [apiOnline, setApiOnline] = useState(false);
+    const [algo, setAlgo] = useState({ running: false, logs: [] });
+    const [tok, setTok] = useState("");
+    const [online, setOnline] = useState(false);
 
-    const [selectedOrder, setSelectedOrder] = useState(null);
-    const [orderSide, setOrderSide] = useState("BUY");
-    const [orderType, setOrderType] = useState("MARKET");
-    const [productType, setProductType] = useState("I");
+    const [pad, setPad] = useState(null);
+    const [side, setSide] = useState("BUY");
+    const [otype, setOtype] = useState("MARKET");
+    const [prod, setProd] = useState("I");
     const [qty, setQty] = useState(75);
-    const [limitPrice, setLimitPrice] = useState(0);
+    const [price, setPrice] = useState(0);
     const [toast, setToast] = useState("");
 
-    const showToast = (msg) => {
-        setToast(msg);
-        setTimeout(() => setToast(""), 3200);
+    const notify = (m) => {
+        setToast(m);
+        setTimeout(() => setToast(""), 3000);
     };
 
-    const fetchDashboardData = async () => {
+    const syncLive = async () => {
         try {
-            const hRes = await fetch(`${apiBaseUrl}/api/health`);
-            if (hRes.ok) setApiOnline(true);
-
-            const allSyms = [
-                ...WATCHLIST_TABS.Indices.map((i) => i.symbol),
-                ...WATCHLIST_TABS.Stocks.map((i) => i.symbol),
-            ].join(",");
-
-            const qRes = await fetch(`${apiBaseUrl}/api/quotes?symbols=${encodeURIComponent(allSyms)}`);
-            const qJson = await qRes.json();
-            if (qJson.data) setQuotes(qJson.data);
-
-            const aRes = await fetch(`${apiBaseUrl}/api/algo/status`);
-            const aJson = await aRes.json();
-            setAlgoStatus(aJson);
+            const h = await fetch(`${apiBaseUrl}/api/health`);
+            setOnline(h.ok);
+            const syms = [...WATCHLIST.Indices, ...WATCHLIST.Stocks].map((x) => x.symbol).join(",");
+            const q = await (await fetch(`${apiBaseUrl}/api/quotes?symbols=${encodeURIComponent(syms)}`)).json();
+            if (q.data) setQuotes(q.data);
+            const a = await (await fetch(`${apiBaseUrl}/api/algo/status`)).json();
+            setAlgo(a);
         } catch {
-            setApiOnline(false);
+            setOnline(false);
         }
     };
 
-    const fetchOrdersAndPositions = async () => {
+    const syncBook = async () => {
         try {
-            const [oRes, pRes] = await Promise.all([
-                fetch(`${apiBaseUrl}/api/orders`),
-                fetch(`${apiBaseUrl}/api/positions`),
+            const [o, p] = await Promise.all([
+                fetch(`${apiBaseUrl}/api/orders`).then((r) => r.json()),
+                fetch(`${apiBaseUrl}/api/positions`).then((r) => r.json()),
             ]);
-            const oJson = await oRes.json();
-            const pJson = await pRes.json();
-            setOrders(oJson.data || []);
-            setPositions(pJson.data || []);
+            setOrders(o.data || []);
+            setPositions(p.data || []);
         } catch {
-            showToast("Failed to sync orders/positions");
+            notify("Sync error");
         }
     };
 
-    const fetchOptionChain = async (und = ocUnderlying) => {
+    const loadOC = async (u = ocUnd) => {
         try {
-            const res = await fetch(`${apiBaseUrl}/api/option-chain?underlying=${encodeURIComponent(und)}`);
-            const json = await res.json();
-            if (json.data) setOptionChain(json.data);
+            const r = await (await fetch(`${apiBaseUrl}/api/option-chain?underlying=${encodeURIComponent(u)}`)).json();
+            if (r.data) setOc(r.data);
         } catch {
-            showToast("Option chain load error");
+            notify("OC load error");
         }
     };
 
     useEffect(() => {
-        fetchDashboardData();
-        const timer = setInterval(fetchDashboardData, 5000);
-        return () => clearInterval(timer);
+        syncLive();
+        const id = setInterval(syncLive, 5000);
+        return () => clearInterval(id);
     }, []);
 
     useEffect(() => {
-        if (activeTab === "options") fetchOptionChain(ocUnderlying);
-        if (activeTab === "orders" || activeTab === "portfolio") fetchOrdersAndPositions();
-    }, [activeTab, ocUnderlying]);
+        if (tab === "options") loadOC(ocUnd);
+        if (tab === "orders" || tab === "portfolio") syncBook();
+    }, [tab, ocUnd]);
 
-    const openOrderPad = (item, side = "BUY", defaultQty = 1) => {
-        const qData = quotes[item.symbol] || {};
-        const ltp = item.ltp || qData.last_price || 0;
-        setSelectedOrder({ ...item, ltp });
-        setOrderSide(side);
-        setQty(defaultQty);
-        setLimitPrice(ltp);
+    const openPad = (item, s = "BUY", q = 1) => {
+        const ltp = item.ltp || quotes[item.symbol]?.last_price || 0;
+        setPad({ ...item, ltp });
+        setSide(s);
+        setQty(q);
+        setPrice(ltp);
     };
 
-    const handlePlaceOrder = async () => {
-        if (!selectedOrder) return;
+    const sendOrder = async () => {
+        if (!pad) return;
         try {
             const res = await fetch(`${apiBaseUrl}/api/order/place`, {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
-                    instrument_token: selectedOrder.symbol,
-                    symbol: selectedOrder.name,
+                    instrument_token: pad.symbol,
+                    symbol: pad.name,
                     quantity: Number(qty),
-                    transaction_type: orderSide,
-                    order_type: orderType,
-                    product: productType,
-                    price: orderType === "LIMIT" ? Number(limitPrice) : 0,
+                    transaction_type: side,
+                    order_type: otype,
+                    product: prod,
+                    price: otype === "LIMIT" ? Number(price) : 0,
                 }),
             });
-            const data = await res.json();
-            if (!res.ok) throw new Error(data.detail || "Order failed");
-            showToast(`Order Placed: ${orderSide} ${selectedOrder.name}`);
-            setSelectedOrder(null);
-            fetchOrdersAndPositions();
-        } catch (err) {
-            showToast(`Error: ${err.message}`);
+            const d = await res.json();
+            if (!res.ok) throw new Error(d.detail || "Order failed");
+            notify(`Placed: ${side} ${pad.name}`);
+            setPad(null);
+            syncBook();
+        } catch (e) {
+            notify(`Error: ${e.message}`);
         }
     };
 
-    const toggleAlgoEngine = async () => {
+    const toggleAlgo = async () => {
         try {
-            const nextState = !algoStatus.running;
             const res = await fetch(`${apiBaseUrl}/api/algo/control`, {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ running: nextState }),
+                body: JSON.stringify({ running: !algo.running }),
             });
-            const data = await res.json();
-            setAlgoStatus((prev) => ({ ...prev, running: data.running }));
-            showToast(data.running ? "RAJX_ALGO Engine STARTED" : "RAJX_ALGO Engine STOPPED");
+            const d = await res.json();
+            setAlgo((p) => ({ ...p, running: d.running }));
+            notify(d.running ? "RAJX_ALGO STARTED" : "RAJX_ALGO STOPPED");
         } catch {
-            showToast("Failed to toggle Algo Engine");
+            notify("Algo toggle failed");
         }
     };
 
-    const handleKillSwitch = async () => {
+    const killAll = async () => {
         try {
             await fetch(`${apiBaseUrl}/api/kill-switch`, { method: "POST" });
-            showToast("KILL-SWITCH EXECUTED! All F&O/Intraday Exited.");
-            fetchOrdersAndPositions();
+            notify("KILL-SWITCH EXECUTED!");
+            syncBook();
         } catch {
-            showToast("Kill-Switch Error");
+            notify("Kill-Switch error");
         }
     };
 
-    const saveDailyToken = async () => {
-        if (!tokenInput.trim()) return;
+    const saveToken = async () => {
+        if (!tok.trim()) return;
         try {
             await fetch(`${apiBaseUrl}/api/auth`, {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ token: tokenInput.trim() }),
+                body: JSON.stringify({ token: tok.trim() }),
             });
-            setTokenInput("");
-            showToast("Daily Upstox Token Updated!");
-            fetchDashboardData();
+            setTok("");
+            notify("Token Saved!");
+            syncLive();
         } catch {
-            showToast("Token update failed");
+            notify("Token save failed");
         }
     };
 
-    const totalMtm = positions.reduce((acc, p) => acc + Number(p.pnl || 0), 0);
+    const mtm = positions.reduce((s, p) => s + Number(p.pnl || 0), 0);
 
     return (
-        <div
-            style={{ backgroundColor: theme.bgPrimary, color: theme.textPrimary }}
-            className="min-h-screen max-w-md mx-auto flex flex-col justify-between font-sans select-none relative"
-        >
+        <div style={{ backgroundColor: theme.bgPrimary, color: theme.textPrimary }} className="min-h-screen max-w-md mx-auto flex flex-col justify-between select-none">
             <header style={{ backgroundColor: theme.bgCard, borderColor: theme.border }} className="p-3 border-b sticky top-0 z-20">
-                <div className="flex justify-between items-center mb-2.5">
+                <div className="flex justify-between items-center mb-2">
                     <div className="flex items-center gap-2">
-                        <div style={{ backgroundColor: theme.accent }} className="w-7 h-7 rounded-lg flex items-center justify-center font-extrabold text-white text-sm">
-                            R
-                        </div>
-                        <span className="font-extrabold text-base tracking-wide">{appName}</span>
+                        <div style={{ backgroundColor: theme.accent }} className="w-7 h-7 rounded-lg flex items-center justify-center font-bold text-white text-sm">R</div>
+                        <span className="font-extrabold text-base">{appName}</span>
                     </div>
-                    <div className="flex items-center gap-2">
-                        <span
-                            className={`text-[10px] px-2 py-0.5 rounded-full font-semibold border ${
-                                apiOnline
-                                    ? "bg-emerald-500/10 text-emerald-400 border-emerald-500/30"
-                                    : "bg-rose-500/10 text-rose-400 border-rose-500/30"
-                            }`}
-                        >
-                            {apiOnline ? "● PROXY LIVE" : "● OFFLINE"}
-                        </span>
-                    </div>
+                    <span className={`text-[10px] px-2 py-0.5 rounded-full font-semibold border ${online ? "bg-emerald-500/10 text-emerald-400 border-emerald-500/30" : "bg-rose-500/10 text-rose-400 border-rose-500/30"}`}>
+                        {online ? "● PROXY LIVE" : "● OFFLINE"}
+                    </span>
                 </div>
-
                 <div className="grid grid-cols-2 gap-2 text-xs">
-                    {WATCHLIST_TABS.Indices.slice(0, 2).map((idx) => {
-                        const q = quotes[idx.symbol] || {};
-                        const ltp = q.last_price || 0;
-                        const netChg = q.net_change || 0;
+                    {WATCHLIST.Indices.slice(0, 2).map((i) => {
+                        const q = quotes[i.symbol] || {};
+                        const chg = q.net_change || 0;
                         return (
-                            <div key={idx.symbol} style={{ backgroundColor: theme.bgPrimary }} className="p-2 rounded-lg flex justify-between items-center">
-                                <span className="font-semibold text-[11px]">{idx.name}</span>
-                                <span style={{ color: netChg >= 0 ? theme.profit : theme.loss }} className="font-mono font-bold">
-                                    {ltp ? ltp.toFixed(1) : "--"}
+                            <div key={i.symbol} style={{ backgroundColor: theme.bgPrimary }} className="p-2 rounded-lg flex justify-between">
+                                <span className="font-semibold text-[11px]">{i.name}</span>
+                                <span style={{ color: chg >= 0 ? theme.profit : theme.loss }} className="font-mono font-bold">
+                                    {q.last_price ? q.last_price.toFixed(1) : "--"}
                                 </span>
                             </div>
                         );
@@ -234,4 +205,24 @@ export default function RajxAlgoApp() {
             </header>
 
             <main className="flex-1 overflow-y-auto p-3 pb-24">
-                {activeTab === "watchlist" && (
+                {tab === "watchlist" && (
+                    <div className="space-y-3">
+                        <div className="flex gap-2">
+                            {Object.keys(WATCHLIST).map((s) => (
+                                <button key={s} onClick={() => setSeg(s)} style={{ backgroundColor: seg === s ? theme.accent : theme.bgCard, borderColor: theme.border }} className="px-3 py-1.5 rounded-lg text-xs font-semibold border">
+                                    {s}
+                                </button>
+                            ))}
+                        </div>
+                        <div className="space-y-2">
+                            {WATCHLIST[seg].map((item) => {
+                                const q = quotes[item.symbol] || {};
+                                const ltp = q.last_price || 0;
+                                const chg = q.net_change || 0;
+                                return (
+                                    <div key={item.symbol} onClick={() => openPad(item, "BUY", item.lot)} style={{ backgroundColor: theme.bgCard, borderColor: theme.border }} className="p-3.5 rounded-xl border flex justify-between items-center cursor-pointer">
+                                        <div>
+                                            <div className="font-bold text-sm">{item.name}</div>
+                                            <div className="text-[10px] text-slate-400">{item.symbol}</div>
+                                        </div>
+                                        <div className="text-right">
