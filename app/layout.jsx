@@ -1,6 +1,3 @@
-
-import "./globals.css";
-
 export const dynamic = "force-dynamic";
 
 export const metadata = {
@@ -10,9 +7,15 @@ export const metadata = {
 };
 
 export default function RootLayout({ children }) {
+    const twUrl = "https://" + "https://tailwindcss.com";
     return (
         <html lang="en">
-            <body>{children}</body>
+            <head>
+                <script src={twUrl}></script>
+            </head>
+            <body style={{ backgroundColor: "#090B10", color: "#F8FAFC", margin: 0, padding: 0 }}>
+                {children}
+            </body>
         </html>
     );
 }
