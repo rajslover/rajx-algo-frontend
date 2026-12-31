@@ -168,9 +168,24 @@ def cancel_single_order(order_id: str):
 
 @app.get("/api/positions")
 def get_short_term_positions():
+@app.get("/api/holdings")
+def get_long_term_holdings():
     try:
         r = requests.get(
-            "https://upstox.com",
+            f"https://{API_HOST}/v2/portfolio/long-term-holdings",
+            headers=core._upstox_headers(),
+            proxies=core.PROXIES,
+            timeout=10,
+        )
+        return r.json()
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+@app.get("/api/funds")
+def get_user_funds():
+    try:
+        r = requests.get(
+            f"https://{API_HOST}/v2/user/get-funds-and-margin",
             headers=core._upstox_headers(),
             proxies=core.PROXIES,
             timeout=10,
