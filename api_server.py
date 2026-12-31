@@ -208,3 +208,28 @@ def control_algo(req: AlgoControlRequest):
     core.send_telegram(f"RAJX_ALGO Engine {state_txt} from Mobile App.")
     return {"status": "success", "running": bg["running"], "params": bg["params"]}
 
+@app.get("/api/holdings")
+def get_long_term_holdings():
+    try:
+        r = requests.get(
+            f"https://{API_HOST}/v2/portfolio/long-term-holdings",
+            headers=core._upstox_headers(),
+            proxies=core.PROXIES,
+            timeout=10,
+        )
+        return r.json()
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+@app.get("/api/funds")
+def get_user_funds():
+    try:
+        r = requests.get(
+            f"https://{API_HOST}/v2/user/get-funds-and-margin",
+            headers=core._upstox_headers(),
+            proxies=core.PROXIES,
+            timeout=10,
+        )
+        return r.json()
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
